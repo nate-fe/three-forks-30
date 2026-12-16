@@ -44,6 +44,13 @@
   details { margin-top:16px; font-size:13px; color:var(--dim); line-height:1.55; }
   details summary { cursor:pointer; color:var(--fg); }
   .legend { font-size:12px; color:var(--dim); text-align:center; margin-top:8px; }
+  .goal { text-align:center; font-size:16px; font-weight:800; margin:2px 0 6px; }
+  .goal .me { color:var(--me); } .goal .rival { color:var(--rival); }
+  .lane.hint { animation: pulse 1.2s ease-in-out infinite; }
+  @keyframes pulse { 50% { border-color:var(--me); box-shadow:0 0 0 3px rgba(255,207,74,.25); } }
+  .balance { font-size:13px; line-height:1.55; background:#181b22; border:1px solid var(--line); border-radius:10px; padding:8px 10px; margin:8px 0; }
+  .balance b { color:var(--fg); }
+  .stats button { background:none; border:0; color:var(--dim); text-decoration:underline; cursor:pointer; font-size:12px; }
   @media (max-width:360px) { .card { width:60px; height:74px; font-size:20px; } .card.flip { font-size:14px; } .lane { min-height:132px; } }
 </style>
 </head>
@@ -54,6 +61,7 @@
     <div class="fork" id="forkLabel">갈림길 1 / 3</div>
   </div>
   <div class="timer"><i id="bar"></i></div>
+  <div class="goal">길 3번 고르기 · <span class="me">내</span> 점수가 <span class="rival">그림자</span>보다 높으면 승리</div>
   <div class="prompt" id="prompt">← ↑ → 중 하나를 고르세요</div>
 
   <div class="lanes" id="lanes"></div>
@@ -65,6 +73,7 @@
     <div class="big" id="verdict"></div>
     <div style="text-align:center;font-size:14px;color:var(--dim)" id="finalLine"></div>
     <ul class="whatif" id="whatif"></ul>
+    <div class="balance" id="balance"></div>
     <button class="again" id="again">한 판 더 (Enter 또는 ↑)</button>
     <div class="stats" id="stats"></div>
   </section>
@@ -74,8 +83,10 @@
     <p><b>문제:</b> 버스·지하철 한 정거장 사이에 미니게임을 여는 사람은 규칙을 읽거나 손에 익힐 시간이 없어, 실력 게임이면 첫 판에서 지고 바로 닫습니다.</p>
     <p><b>해결:</b> 조작은 방향키 세 번뿐입니다. 열자마자 고를 길 세 개가 보이고, 마지막 갈림길의 <b>뒤집기</b> 카드가 점수를 통째로 맞바꿔 못해도 이길 수 있습니다. 끝나면 "다른 길이었다면" 결과를 보여 줘 한 판 더 하고 싶게 만듭니다.</p>
     <p><b>일부러 하지 않은 것:</b> 공유·다른 사람과 함께 하기 기능은 넣지 않았습니다. 상대 '그림자'는 실제 사람이 아니라 이 기기에서 무작위로 고르는 상대입니다. 서버·계정·순위표도 없습니다.</p>
-    <p><b>측정:</b> 이 기기에서 끝낸 판 수와 '한 판 더'를 누른 횟수를 브라우저(localStorage)에만 저장해 아래에 보여 줍니다. 목표는 재도전률 50% 이상, 30% 미만이면 실패로 봅니다. 아직 실측값은 없습니다.</p>
-    <p><b>조작:</b> 키보드 ← ↑ → 또는 카드 터치. 한 갈림길에 8초, 시간이 지나면 무작위로 골라 판이 멈추지 않습니다. 한 판은 최대 30초입니다.</p>
+    <p><b>운과 실력의 균형:</b> 뒤집기 카드는 마지막 갈림길에만, 늘 뒷면으로 하나 있습니다. 뒷면 두 장 중 하나라 내가 찾을 확률은 1/2, 그림자가 무작위로 집을 확률은 1/3입니다. 그래서 <b>지고 있는 쪽은 ? 에 걸면 유리하고, 이기고 있는 쪽은 공개 카드로 지키는 게 유리</b>합니다. 결과 화면의 승률은 이 페이지가 열릴 때 같은 규칙으로 2만 판을 직접 돌려 계산한 값입니다(실제 사람 기록 아님).</p>
+    <p><b>측정(이 기기 안에서만):</b> 두 가지를 브라우저(localStorage)에만 저장하고 서버로 보내지 않습니다. ① 재도전률 = 결과 화면에서 '한 판 더'를 누른 횟수 ÷ 끝낸 판 수. 목표 50% 이상, 30% 미만이면 실패. ② 첫 선택까지 걸린 시간(화면이 뜬 뒤 첫 방향키까지) 중앙값. 목표 3초 이내, 5초를 넘으면 규칙이 바로 안 읽힌다고 보고 실패. 판 수가 10판 미만이면 판정하지 않습니다. 아직 여러 사람의 실측값은 없습니다.</p>
+    <p><b>경계 상황:</b> 갈림길마다 8초가 지나면 무작위로 골라 판이 멈추지 않습니다(한 판 최대 약 28초). 카드가 공개되는 동안 누른 키는 무시합니다. 결과가 뜬 직후 0.6초는 '한 판 더'를 받지 않아 연타로 바로 다시 시작되지 않습니다. 탭을 떠나면 시간이 멈춥니다. 저장이 막힌 브라우저에서는 기록만 빼고 게임은 그대로 됩니다.</p>
+    <p><b>조작:</b> 키보드 ← ↑ → 또는 카드 터치.</p>
   </details>
 </main>
 
@@ -85,6 +96,7 @@
   const $ = id => document.getElementById(id);
   const lanesEl = $("lanes");
   let st;
+  let firstEver = !(() => { try { return (JSON.parse(localStorage.getItem("fork30") || "{}").played || 0) > 0; } catch { return false; } })();
 
   // ---- 카드 ----
   const C = {
@@ -156,7 +168,15 @@
   function startFork() {
     st.locked = false;
     render(null);
-    $("prompt").textContent = st.fork === 2 ? "마지막 길 — 어딘가에 '뒤집기'가 숨어 있습니다" : "← ↑ → 중 하나를 고르세요";
+    if (st.fork === 2) {
+      $("prompt").textContent = st.me < st.rival ? "지고 있다 — ? 두 장 중 하나가 뒤집기 (1/2)"
+        : st.me > st.rival ? "이기고 있다 — 공개 카드는 안전, 그림자가 뒤집기를 집을 확률 1/3"
+        : "동점 — 어딘가에 '뒤집기'가 숨어 있다";
+    } else {
+      $("prompt").textContent = "← ↑ → 중 하나를 고르세요";
+    }
+    if (st.fork === 0 && firstEver) lanesEl.children[st.forks[0].open].classList.add("hint");
+    st.forkStart = performance.now();
     st.deadline = performance.now() + FORK_MS;
     st.remaining = FORK_MS;
     tick();
@@ -175,6 +195,7 @@
   function pick(k) {
     if (!st || st.locked || st.fork > 2) return;
     st.locked = true;
+    if (st.fork === 0 && !st.auto[0]) recordFirst(performance.now() - st.forkStart);
     const f = st.forks[st.fork], rk = rnd(3);
     const before = [st.me, st.rival];
     const [m, r, flips] = resolve(st.me, st.rival, f.cards[k], f.cards[rk]);
@@ -215,7 +236,10 @@
       li.innerHTML = `갈림길 ${i + 1}: 고른 길 ${KEYS[st.picks[i]]} ${f.cards[st.picks[i]].label} · 다른 길이었다면 ${others.join(", ")}`;
       ul.append(li);
     }
+    showBalance();
     $("result").classList.add("show");
+    st.resultAt = performance.now();
+    firstEver = false;
     bump("played");
     showStats();
     $("again").focus();
@@ -228,11 +252,55 @@
     s[key] = (s[key] || 0) + 1;
     try { localStorage.setItem("fork30", JSON.stringify(s)); } catch {}
   }
+  function recordFirst(ms) {
+    const s = store(); if (!s) return;
+    s.first = (s.first || []).concat(Math.round(ms)).slice(-50);
+    try { localStorage.setItem("fork30", JSON.stringify(s)); } catch {}
+  }
   function showStats() {
-    const s = store();
-    if (!s) { $("stats").textContent = "이 브라우저는 저장을 막아 재도전 기록을 보여 줄 수 없습니다."; return; }
-    const p = s.played || 0, a = s.again || 0;
-    $("stats").textContent = `이 기기 기록: 끝낸 판 ${p} · 한 판 더 ${a}` + (p ? ` · 재도전률 ${Math.round(a / p * 100)}%` : "");
+    const s = store(), el = $("stats");
+    if (!s) { el.textContent = "이 브라우저는 저장을 막아 기록을 보여 줄 수 없습니다. 게임은 그대로 됩니다."; return; }
+    const p = s.played || 0, a = s.again || 0, f = (s.first || []).slice().sort((x, y) => x - y);
+    const med = f.length ? (f[Math.floor(f.length / 2)] / 1000).toFixed(1) : null;
+    let t = `이 기기 기록(서버로 보내지 않음): 끝낸 판 ${p} · 한 판 더 ${a}` + (p ? ` · 재도전률 ${Math.round(a / p * 100)}%` : "");
+    if (med) t += ` · 첫 선택까지 중앙값 ${med}초`;
+    t += p < 10 ? ` · ${10 - p}판 더 하면 판정` : ` · 판정: 재도전 ${a / p >= .3 ? "통과" : "실패"}, 첫 선택 ${med && med <= 5 ? "통과" : "실패"}`;
+    el.innerHTML = "";
+    el.append(t, " ");
+    const b = document.createElement("button"); b.textContent = "기록 지우기";
+    b.onclick = () => { try { localStorage.removeItem("fork30"); } catch {} showStats(); };
+    el.append(b);
+  }
+  // 같은 규칙으로 판을 직접 돌려 운과 실력의 균형을 계산
+  function simulate(n, smart) {
+    let win = 0, comeback = 0, trailing = 0;
+    for (let g = 0; g < n; g++) {
+      let m = 0, r = 0;
+      for (let i = 0; i < 3; i++) {
+        const f = makeFork(i);
+        let k;
+        if (!smart) k = rnd(3);
+        else if (i < 2) k = f.open; // 공개 카드는 보통 안전
+        else {
+          const hidden = [0, 1, 2].filter(x => x !== f.open);
+          k = m < r ? hidden[rnd(2)] : f.open;
+        }
+        if (i === 2 && m < r) trailing++;
+        const lead = m < r;
+        [m, r] = resolve(m, r, f.cards[k], f.cards[rnd(3)]);
+        if (i === 2 && lead && m > r) comeback++;
+      }
+      if (m > r) win++;
+    }
+    return { win: win / n, comeback: trailing ? comeback / trailing : 0 };
+  }
+  let sim = null;
+  function showBalance() {
+    if (!sim) { const a = simulate(10000, false), b = simulate(10000, true); sim = { a, b }; }
+    const pct = x => Math.round(x * 100) + "%";
+    $("balance").innerHTML = `운과 실력 (같은 규칙으로 2만 판을 방금 돌린 값): 아무 데나 골라도 승률 <b>${pct(sim.a.win)}</b>, ` +
+      `'지고 있으면 ?, 이기고 있으면 공개 카드'로 고르면 <b>${pct(sim.b.win)}</b>. ` +
+      `마지막 길에서 지고 있던 판이 뒤집힌 비율 <b>${pct(sim.b.comeback)}</b> — 못해도 이길 수 있지만, 고르는 법을 알면 조금 더 이깁니다.`;
   }
   function again() { bump("again"); newGame(); }
 
@@ -241,7 +309,7 @@
   document.addEventListener("keydown", e => {
     const resultOpen = $("result").classList.contains("show");
     if (resultOpen) {
-      if (e.key === "Enter" || e.key === "ArrowUp" || e.key === " ") { e.preventDefault(); again(); }
+      if (e.key === "Enter" || e.key === "ArrowUp" || e.key === " ") { e.preventDefault(); if (performance.now() - st.resultAt > 600) again(); }
       return;
     }
     const k = { ArrowLeft: 0, ArrowUp: 1, ArrowRight: 2 }[e.key];
