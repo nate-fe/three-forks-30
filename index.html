@@ -1,0 +1,261 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>세 갈림길 30 — 세 번 고르면 끝, 마지막 길에서 뒤집힌다</title>
+<style>
+  :root { --bg:#14161c; --panel:#1f232c; --line:#2f3542; --fg:#eef1f6; --dim:#9aa3b2; --me:#ffcf4a; --rival:#7cc4ff; --good:#5fe08a; --bad:#ff6b6b; --flip:#d58bff; }
+  * { box-sizing: border-box; }
+  html, body { margin:0; background:var(--bg); color:var(--fg); font-family: system-ui, -apple-system, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif; }
+  body { min-height:100vh; display:flex; justify-content:center; }
+  main { width:100%; max-width:480px; padding:10px 12px 24px; }
+  .top { display:flex; align-items:center; justify-content:space-between; gap:8px; font-size:14px; }
+  .score { display:flex; gap:10px; align-items:center; font-weight:700; font-size:18px; }
+  .me { color:var(--me); } .rival { color:var(--rival); }
+  .fork { color:var(--dim); font-size:13px; }
+  .timer { height:6px; background:var(--line); border-radius:3px; margin:8px 0 10px; overflow:hidden; }
+  .timer > i { display:block; height:100%; width:100%; background:var(--me); transform-origin:left; }
+  .prompt { text-align:center; font-size:15px; min-height:22px; margin-bottom:8px; }
+  .lanes { display:grid; grid-template-columns:repeat(3,1fr); gap:8px; }
+  .lane { background:var(--panel); border:2px solid var(--line); border-radius:12px; padding:10px 4px 8px; text-align:center; cursor:pointer; user-select:none; position:relative; min-height:150px; display:flex; flex-direction:column; align-items:center; justify-content:space-between; touch-action:manipulation; }
+  .lane:hover { border-color:#4a5468; }
+  .lane .key { font-size:28px; line-height:1; color:var(--dim); }
+  .card { width:72px; height:86px; border-radius:10px; display:flex; align-items:center; justify-content:center; font-size:24px; font-weight:800; background:#2a303c; border:2px dashed #46506a; color:var(--dim); transition: transform .25s; }
+  .card.up { border-style:solid; color:var(--fg); background:#323a49; }
+  .card.plus { color:var(--good); } .card.minus { color:var(--bad); } .card.mul { color:var(--me); } .card.flip { color:var(--flip); border-color:var(--flip); font-size:17px; }
+  .card.reveal { transform: rotateY(360deg); }
+  .tags { display:flex; gap:4px; min-height:20px; font-size:12px; font-weight:700; }
+  .tag { padding:1px 6px; border-radius:8px; }
+  .tag.me { background:var(--me); color:#222; } .tag.rival { background:var(--rival); color:#102030; }
+  .lane.picked { border-color:var(--me); }
+  .lane.locked { cursor:default; }
+  .log { margin-top:10px; font-size:14px; min-height:42px; text-align:center; color:var(--dim); }
+  .log b { color:var(--fg); }
+  .big { font-size:28px; font-weight:900; text-align:center; margin:4px 0; }
+  .win { color:var(--good); } .lose { color:var(--bad); } .draw { color:var(--dim); }
+  .result { display:none; background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:12px; margin-top:10px; }
+  .result.show { display:block; }
+  .whatif { font-size:14px; line-height:1.5; margin:8px 0; }
+  .whatif li { margin-bottom:4px; }
+  .whatif .hot { color:var(--flip); font-weight:700; }
+  button.again { width:100%; padding:14px; font-size:17px; font-weight:800; border:0; border-radius:10px; background:var(--me); color:#222; cursor:pointer; }
+  .stats { font-size:12px; color:var(--dim); text-align:center; margin-top:8px; }
+  details { margin-top:16px; font-size:13px; color:var(--dim); line-height:1.55; }
+  details summary { cursor:pointer; color:var(--fg); }
+  .legend { font-size:12px; color:var(--dim); text-align:center; margin-top:8px; }
+  @media (max-width:360px) { .card { width:60px; height:74px; font-size:20px; } .card.flip { font-size:14px; } .lane { min-height:132px; } }
+</style>
+</head>
+<body>
+<main>
+  <div class="top">
+    <div class="score"><span class="me">나 <span id="sMe">0</span></span><span style="color:var(--dim)">:</span><span class="rival">그림자 <span id="sRival">0</span></span></div>
+    <div class="fork" id="forkLabel">갈림길 1 / 3</div>
+  </div>
+  <div class="timer"><i id="bar"></i></div>
+  <div class="prompt" id="prompt">← ↑ → 중 하나를 고르세요</div>
+
+  <div class="lanes" id="lanes"></div>
+
+  <div class="log" id="log">뒤집힌 카드는 열어 봐야 압니다. 그림자도 같은 길 중 하나를 몰래 고릅니다.</div>
+  <div class="legend">+ 점수 더하기 · ×2 두 배 · − 빼기 · <span style="color:var(--flip)">뒤집기</span> 나와 그림자 점수 맞바꾸기 (3번째 갈림길에만)</div>
+
+  <section class="result" id="result">
+    <div class="big" id="verdict"></div>
+    <div style="text-align:center;font-size:14px;color:var(--dim)" id="finalLine"></div>
+    <ul class="whatif" id="whatif"></ul>
+    <button class="again" id="again">한 판 더 (Enter 또는 ↑)</button>
+    <div class="stats" id="stats"></div>
+  </section>
+
+  <details>
+    <summary>이 게임이 푸는 문제와 범위</summary>
+    <p><b>문제:</b> 버스·지하철 한 정거장 사이에 미니게임을 여는 사람은 규칙을 읽거나 손에 익힐 시간이 없어, 실력 게임이면 첫 판에서 지고 바로 닫습니다.</p>
+    <p><b>해결:</b> 조작은 방향키 세 번뿐입니다. 열자마자 고를 길 세 개가 보이고, 마지막 갈림길의 <b>뒤집기</b> 카드가 점수를 통째로 맞바꿔 못해도 이길 수 있습니다. 끝나면 "다른 길이었다면" 결과를 보여 줘 한 판 더 하고 싶게 만듭니다.</p>
+    <p><b>일부러 하지 않은 것:</b> 공유·다른 사람과 함께 하기 기능은 넣지 않았습니다. 상대 '그림자'는 실제 사람이 아니라 이 기기에서 무작위로 고르는 상대입니다. 서버·계정·순위표도 없습니다.</p>
+    <p><b>측정:</b> 이 기기에서 끝낸 판 수와 '한 판 더'를 누른 횟수를 브라우저(localStorage)에만 저장해 아래에 보여 줍니다. 목표는 재도전률 50% 이상, 30% 미만이면 실패로 봅니다. 아직 실측값은 없습니다.</p>
+    <p><b>조작:</b> 키보드 ← ↑ → 또는 카드 터치. 한 갈림길에 8초, 시간이 지나면 무작위로 골라 판이 멈추지 않습니다. 한 판은 최대 30초입니다.</p>
+  </details>
+</main>
+
+<script>
+(() => {
+  const FORK_MS = 8000, REVEAL_MS = 1000, KEYS = ["←", "↑", "→"];
+  const $ = id => document.getElementById(id);
+  const lanesEl = $("lanes");
+  let st;
+
+  // ---- 카드 ----
+  const C = {
+    plus: n => ({ kind: "plus", n, label: "+" + n }),
+    minus: n => ({ kind: "minus", n, label: "−" + n }),
+    mul: () => ({ kind: "mul", n: 2, label: "×2" }),
+    flip: () => ({ kind: "flip", label: "뒤집기" }),
+  };
+  const rnd = n => Math.floor(Math.random() * n);
+  const shuffle = a => { for (let i = a.length - 1; i > 0; i--) { const j = rnd(i + 1); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+  function makeFork(i) {
+    let cards;
+    if (i < 2) {
+      const pool = [C.plus(1), C.plus(2), C.plus(3), C.plus(4), C.plus(5), C.plus(3), C.mul(), C.minus(2), C.minus(3)];
+      cards = shuffle(pool).slice(0, 3);
+    } else {
+      // 마지막 갈림길: 뒤집기 하나는 반드시, 나머지는 안전한 카드와 큰 카드
+      cards = shuffle([C.flip(), C.plus(2 + rnd(4)), Math.random() < .5 ? C.mul() : C.minus(3)]);
+    }
+    // 하나만 앞면으로 공개 (뒤집기는 절대 공개하지 않음)
+    const openable = cards.map((c, k) => k).filter(k => cards[k].kind !== "flip");
+    const open = openable[rnd(openable.length)];
+    return { cards, open };
+  }
+  function apply(card, score) {
+    if (card.kind === "plus") return score + card.n;
+    if (card.kind === "minus") return score - card.n;
+    if (card.kind === "mul") return score * 2;
+    return score;
+  }
+  // 한 갈림길의 결과 계산: [나, 그림자]
+  function resolve(me, rival, myCard, rivalCard) {
+    let m = apply(myCard, me), r = apply(rivalCard, rival);
+    const flips = (myCard.kind === "flip") + (rivalCard.kind === "flip");
+    if (flips === 1) [m, r] = [r, m];
+    return [m, r, flips];
+  }
+
+  // ---- 진행 ----
+  function newGame() {
+    st = { fork: 0, me: 0, rival: 0, forks: [makeFork(0), makeFork(1), makeFork(2)], picks: [], rivalPicks: [], snapshots: [], locked: false, auto: [] };
+    $("result").classList.remove("show");
+    $("log").innerHTML = "뒤집힌 카드는 열어 봐야 압니다. 그림자도 같은 길 중 하나를 몰래 고릅니다.";
+    startFork();
+  }
+  function render(reveal) {
+    const f = st.forks[st.fork];
+    $("forkLabel").textContent = `갈림길 ${st.fork + 1} / 3`;
+    $("sMe").textContent = st.me; $("sRival").textContent = st.rival;
+    lanesEl.innerHTML = "";
+    f.cards.forEach((c, k) => {
+      const lane = document.createElement("div");
+      lane.className = "lane" + (st.locked ? " locked" : "") + (reveal && reveal.me === k ? " picked" : "");
+      lane.setAttribute("role", "button");
+      lane.setAttribute("aria-label", `${KEYS[k]} 길 고르기`);
+      const shown = reveal || k === f.open;
+      const card = document.createElement("div");
+      card.className = "card" + (shown ? " up " + c.kind : "") + (reveal ? " reveal" : "");
+      card.textContent = shown ? c.label : "?";
+      const tags = document.createElement("div"); tags.className = "tags";
+      if (reveal && reveal.me === k) tags.innerHTML += '<span class="tag me">나</span>';
+      if (reveal && reveal.rival === k) tags.innerHTML += '<span class="tag rival">그림자</span>';
+      const key = document.createElement("div"); key.className = "key"; key.textContent = KEYS[k];
+      lane.append(key, card, tags);
+      lane.addEventListener("click", () => pick(k));
+      lanesEl.append(lane);
+    });
+  }
+  function startFork() {
+    st.locked = false;
+    render(null);
+    $("prompt").textContent = st.fork === 2 ? "마지막 길 — 어딘가에 '뒤집기'가 숨어 있습니다" : "← ↑ → 중 하나를 고르세요";
+    st.deadline = performance.now() + FORK_MS;
+    st.remaining = FORK_MS;
+    tick();
+  }
+  function tick() {
+    cancelAnimationFrame(st.raf);
+    const loop = () => {
+      if (st.locked || st.paused) return;
+      st.remaining = st.deadline - performance.now();
+      $("bar").style.transform = `scaleX(${Math.max(0, st.remaining / FORK_MS)})`;
+      if (st.remaining <= 0) { st.auto[st.fork] = true; pick(rnd(3)); return; }
+      st.raf = requestAnimationFrame(loop);
+    };
+    st.raf = requestAnimationFrame(loop);
+  }
+  function pick(k) {
+    if (!st || st.locked || st.fork > 2) return;
+    st.locked = true;
+    const f = st.forks[st.fork], rk = rnd(3);
+    const before = [st.me, st.rival];
+    const [m, r, flips] = resolve(st.me, st.rival, f.cards[k], f.cards[rk]);
+    st.picks.push(k); st.rivalPicks.push(rk); st.snapshots.push(before);
+    st.me = m; st.rival = r;
+    render({ me: k, rival: rk });
+    const mc = f.cards[k], rc = f.cards[rk];
+    let msg = `${st.auto[st.fork] ? "시간이 다 되어 운에 맡겼어요. " : ""}나 <b>${mc.label}</b>, 그림자 <b>${rc.label}</b>`;
+    if (flips === 1) msg += ` → <b style="color:var(--flip)">점수가 뒤집혔다!</b>`;
+    if (flips === 2) msg += ` → 둘 다 뒤집기라 그대로`;
+    $("log").innerHTML = msg;
+    $("prompt").textContent = "";
+    setTimeout(() => { st.fork++; if (st.fork > 2) finish(); else startFork(); }, REVEAL_MS + (flips ? 500 : 0));
+  }
+  function finish() {
+    $("sMe").textContent = st.me; $("sRival").textContent = st.rival;
+    $("bar").style.transform = "scaleX(0)";
+    const v = $("verdict");
+    if (st.me > st.rival) { v.textContent = "이겼다"; v.className = "big win"; }
+    else if (st.me < st.rival) { v.textContent = "졌다"; v.className = "big lose"; }
+    else { v.textContent = "비겼다"; v.className = "big draw"; }
+    $("finalLine").textContent = `나 ${st.me} : 그림자 ${st.rival}`;
+    // "다른 길이었다면" — 갈림길마다, 그림자의 선택은 그대로 두고 내 선택만 바꿔 끝까지 다시 계산
+    const ul = $("whatif"); ul.innerHTML = "";
+    for (let i = 0; i < 3; i++) {
+      const f = st.forks[i];
+      const others = [0, 1, 2].filter(k => k !== st.picks[i]).map(k => {
+        let [m, r] = st.snapshots[i];
+        for (let j = i; j < 3; j++) {
+          const mine = j === i ? k : st.picks[j];
+          [m, r] = resolve(m, r, st.forks[j].cards[mine], st.forks[j].cards[st.rivalPicks[j]]);
+        }
+        const out = m > r ? "이겼다" : m < r ? "졌다" : "비겼다";
+        const changed = Math.sign(m - r) !== Math.sign(st.me - st.rival);
+        return `<span class="${changed ? "hot" : ""}">${KEYS[k]} ${f.cards[k].label} → ${m}:${r} ${out}</span>`;
+      });
+      const li = document.createElement("li");
+      li.innerHTML = `갈림길 ${i + 1}: 고른 길 ${KEYS[st.picks[i]]} ${f.cards[st.picks[i]].label} · 다른 길이었다면 ${others.join(", ")}`;
+      ul.append(li);
+    }
+    $("result").classList.add("show");
+    bump("played");
+    showStats();
+    $("again").focus();
+  }
+
+  // ---- 이 기기 안에서만 쓰는 측정 ----
+  function store() { try { return JSON.parse(localStorage.getItem("fork30") || "{}"); } catch { return null; } }
+  function bump(key) {
+    const s = store(); if (!s) return;
+    s[key] = (s[key] || 0) + 1;
+    try { localStorage.setItem("fork30", JSON.stringify(s)); } catch {}
+  }
+  function showStats() {
+    const s = store();
+    if (!s) { $("stats").textContent = "이 브라우저는 저장을 막아 재도전 기록을 보여 줄 수 없습니다."; return; }
+    const p = s.played || 0, a = s.again || 0;
+    $("stats").textContent = `이 기기 기록: 끝낸 판 ${p} · 한 판 더 ${a}` + (p ? ` · 재도전률 ${Math.round(a / p * 100)}%` : "");
+  }
+  function again() { bump("again"); newGame(); }
+
+  // ---- 입력 ----
+  $("again").addEventListener("click", again);
+  document.addEventListener("keydown", e => {
+    const resultOpen = $("result").classList.contains("show");
+    if (resultOpen) {
+      if (e.key === "Enter" || e.key === "ArrowUp" || e.key === " ") { e.preventDefault(); again(); }
+      return;
+    }
+    const k = { ArrowLeft: 0, ArrowUp: 1, ArrowRight: 2 }[e.key];
+    if (k !== undefined) { e.preventDefault(); pick(k); }
+  });
+  // 탭을 떠나면 시간을 멈춤
+  document.addEventListener("visibilitychange", () => {
+    if (!st || st.locked) return;
+    if (document.hidden) { st.paused = true; st.remaining = st.deadline - performance.now(); cancelAnimationFrame(st.raf); }
+    else { st.paused = false; st.deadline = performance.now() + st.remaining; tick(); }
+  });
+
+  newGame();
+})();
+</script>
+</body>
+</html>
